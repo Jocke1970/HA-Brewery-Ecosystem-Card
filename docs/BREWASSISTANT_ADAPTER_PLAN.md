@@ -49,7 +49,7 @@ The UI exposes both guarded BA actions and some **legacy direct BrewZilla device
 
 ## BrewZilla-specific operating contract
 
-[Observe/BA Assist + global ABORT UX contract](BREWZILLA_CONTROL_UX.md). Operators must be able to request role changes mid-brew, but BA still owns every actual permission/safety decision; emergency ABORT is always above normal modes when BA is available. The current BA backend needs a verified mid-session re-attach/resume path before that UI can be enabled.
+[Monitor / Automatic / Manual + global ABORT UX contract](BREWZILLA_CONTROL_UX.md). Operators must be able to switch modes mid-brew. Automatic means BA-guided control within its verified source permissions; Manual means explicitly initiated operator actions with no background BA writes. ABORT overrides both when BA is available. The BA backend still needs a verified mid-session activation and a separate guarded manual-command mode before the UI can enable these features.
 
 ## First implementation gate
 
