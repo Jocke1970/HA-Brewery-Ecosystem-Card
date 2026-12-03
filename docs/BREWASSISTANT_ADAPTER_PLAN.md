@@ -47,6 +47,10 @@ The UI exposes both guarded BA actions and some **legacy direct BrewZilla device
 - Online/available, measured, inferred, cached, configured and unsupported states must remain visibly different.
 - GF30 and GC2 may be represented as linked equipment; a configured link does **not** prove GC2 circulation.
 
+## BrewZilla-specific operating contract
+
+[Observe/BA Assist + global ABORT UX contract](BREWZILLA_CONTROL_UX.md). Operators must be able to request role changes mid-brew, but BA still owns every actual permission/safety decision; emergency ABORT is always above normal modes when BA is available. The current BA backend needs a verified mid-session re-attach/resume path before that UI can be enabled.
+
 ## First implementation gate
 
 Before code: review BA's four most safety-sensitive UI cards and their backend owners:
