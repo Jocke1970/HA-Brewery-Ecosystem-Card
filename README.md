@@ -10,6 +10,9 @@
 
 **A proposed modular, brand-independent Home Assistant card** for visualizing a homebrewing equipment ecosystem — from brewing systems to fermentation and cooling equipment.
 
+> [!NOTE]
+> **Accepted architecture direction:** This card is a standalone frontend; BrewAssistant is an optional, independent process backend. [Read ADR-001](docs/ADR-001-frontend-backend-separation.md). Existing BrewAssistant UI is not being removed yet.
+
 ## Project vision: one ecosystem, two views
 
 ### Equipment View
