@@ -1,59 +1,81 @@
-# BrewZilla — Equipment/Brewery UX contract (concept)
+# BrewZilla — Monitor / Automatic / Manual control UX
 
-**Status:** Accepted UI requirements, **no implementation yet** (2026-12-03).
-**Backend contract/source:** [BrewAssistant BrewZilla mode and ABORT requirements](https://github.com/Jocke1970/brewassistant-beta/blob/dev/docs/brewzilla-mode-switch-abort-contract_sv.md).
+**Status:** Accepted three-mode UX direction, implementation not started (2026-12-03).
+**Backend contract:** [BrewAssistant three-mode and global ABORT contract](https://github.com/Jocke1970/brewassistant-beta/blob/dev/docs/brewzilla-mode-switch-abort-contract_sv.md).
 **Architecture:** [ADR-001](ADR-001-frontend-backend-separation.md).
 
-## One BrewZilla device, two optional roles
+## One device, three operator modes
 
-The same BrewZilla equipment appears in Equipment View and Brewery View.
+BrewZilla shall appear with consistent controls in Equipment View and Brewery View.
 
-- **Observe / Övervaka:** read-only measurements and current source state. BrewAssistant does not send ordinary physical control writes. An active RAPT profile **may continue running independently**.
-- **BA Assist / BA-styrning:** a deliberate operator choice to let BrewAssistant send **only** the controls its currently verified source owns. For RCL Brewing, this means its authorized heat-utilization/pump assistance through **BrewAssistant → RCL → BrewZilla**, *not* taking over RAPT profile, timer, target or normal heater regulation.
-- The operator must be able to request role changes **during an active brew session**; turning on BA Assist requires **backend-owned preflight, explicit confirmation, source/session/step/freshness checks**. Merely toggling JavaScript state must never grant writes. Returning to Observe must disable **future BA output writes** without issuing an implicit STOP or heater/pump OFF/0.
+| Operator selection | What the UI displays and permits |
+| --- | --- |
+| **Monitor** | Device sensors and live process information, **no ordinary control requests** from the card or BA. An existing RAPT profile may continue independently. |
+| **Automatic** | BrewAssistant supervises and executes **only implemented and source-authorized** control/process operations via its existing RCL path. It does *not* gain ownership of an active RAPT profile, timer, target or heater by changing the mode. **Requires BA installed and healthy.** |
+| **Manual** | Monitoring plus operator-initiated control widgets for capabilities currently permitted by source ownership: target/heat/pump/utilization only where verified and allowed. BA automatic writes are disabled to prevent overwriting manual choices. |
 
-Display effective BA role, owner, current session, source health, action eligibility and blocked reason separately. Show **request pending** and **request denied** states without changing the displayed effective mode optimistically.
+**These are BrewZilla control modes**, distinct from BA's `Manual Brewing / Brewfather Brewing / RCL Brewing` source/timeline modes and distinct from `select.brewassistant_apply_mode` (confirmation/safety policy).
 
-## Emergency ABORT (top-priority action, outside role selector)
-
-- ABORT remains prominently and directly accessible from both views while BrewZilla is being operated, independent of observe/control role, recipe step, pending confirmations, source mode, and any collapsed/hidden diagnostics.
-- The action uses BA's `button.brewassistant_abort_brewday` when BA is actually available; **no additional direct device bypass and no duplicated JavaScript emergency algorithm**.
-- Do not require switching modes, starting a session, passing BA control preflight or opening several modals to initiate ABORT.
-- Show result categories distinctly: `requested`, `service failed`, `HA readback observed`, `physical state unverified`, and active ABORT lockout; don't claim safe hardware based only on HA/cloud ACK.
-- REARM is **separate** and requires physical inspection/read-only; never restart brewing or grant BA Assist as a side effect.
-- If BA/HA/RCL is unavailable, the UI must not fake functional remote ABORT. Expose a high-visibility warning that immediate **physical action on the equipment** may be required.
-- The card is explicitly independent of BA: without BA installed, show plain device monitoring; BA-specific mode and ABORT action are unavailable and must not be misrepresented. Future device-native stop affordances require separate review of the owning integration's safety contract.
-
-## Sketch (no actual implementation)
+## Concept sketch — not working code
 
 ```text
-BREWZILLA GEN4
-  Brewery source  RAPT / RCL           Data  CONNECTED / STALE
-  Active RAPT profile & current step   [read-only display]
-
-  BrewAssistant role
-  [ ÖVERVAKA ]  [ BEGÄR BA-STYRNING ]
-  Source owner remains RAPT. Role switching does not STOP the profile.
-
-  Current BA role: MONITORING / ASSIST ENABLED / PENDING / BLOCKED
-  Reason: ...
-  ---------------------------------------------------------------
-  [             ABORT / EMERGENCY STOP                        ]
-  Always visible. No misleading success message; check hardware.
-  ---------------------------------------------------------------
-  [Expand diagnostics] [Expand device-specific controls]
+ BREWZILLA Gen4.1                       Source: RAPT / RCL
+ Current temp   [live value]            Target  [read-only value]
+ Profile        [name/step]             Data    [fresh/stale]
+ ┌──────────────────────────────────────────────────────────┐
+ │ [  MONITOR  ] [  AUTOMATIC  ] [  MANUAL  ]                 │
+ │ Effective role: ...  (requested role: ... / pending: ...) │
+ │ Explanation: RAPT still owns active profile and target.  │
+ ├──────────────────────────────────────────────────────────┤
+ │ MANUAL ONLY: permitted target / pump / heater / utility  │
+ │ controls when verified; locked operations show *why*.    │
+ ├──────────────────────────────────────────────────────────┤
+ │              ABORT · EMERGENCY STOP                     │
+ │    Visible in every mode; no false physical OFF claim.   │
+ └──────────────────────────────────────────────────────────┘
+  [Status and diagnostics ▾]
 ```
 
-Visual inspiration: clear, premium responsive hierarchy and strong measured-value cards, compatible with the project's Grainfather G40-style direction. **Red/emergency action stands out without dominating everyday measurement display**.
+Premium visual direction inspired by Łukasz's G40 control card: readable measurements, clean action groups, subtle health/owner indicators, expandable diagnostics. **ABORT stays prominent, outside tabs, conditional controls or expander panels.**
 
-## UI acceptance tests (prior to release)
+## Role switches during a brew — required flow
 
-- BA absent and BA offline: Equipment/Brewery still render correctly; no fake working BA controls.
-- Active RAPT brew: Observe ↔ BA Assist request works on same session with no profile takeover.
-- BA Assist request denied on stale telemetry, missing identity, ABORT latch or bad backend preflight.
-- Observe selection immediately blocks BA outputs without stopping RAPT.
-- ABORT accessible in both views, all modes and error conditions; backend failure visually distinct from physical stop.
-- Reload and navigation preserve *actual backend status*, not stale frontend toggles.
-- ABORT/rearm and concurrent command guards verified in BA tests first, then HA field tests. No release without those gates.
+- `Monitor → Manual`: explicit operator selection, display capability-gated manual controls; never automatically act on BrewZilla.
+- `Monitor/Manual → Automatic`: explicit selection and backend preflight/confirmation bound to the active session, step, freshness and source. **No new RAPT START**, no stale-plan replay.
+- `Automatic → Manual`: BA must atomically revoke automatic writes and pending plans **before** manual controls become enabled. Do not send profile STOP or OFF/zero merely for switching.
+- `Automatic/Manual → Monitor`: stop BA/UI's future ordinary commands and clear control grants; never infer profile stop or safe physical outputs.
+- Source loss, profile identity change, restart or denied preflight: fail closed with **effective Monitor/Blocked**, not an optimistic Automatic/Manual toggle.
+- Display `requested` and `effective` mode separately so rejected and pending transitions remain honest.
 
-**Implementation dependency:** the BA backend currently lacks a general *mid-session role re-enable* transaction independent of verified START; document it and implement/test it in BA **before** wiring a BA Assist switch in this card.
+The card cannot enforce a control transition with JS state alone. BA (when installed) owns the authoritative state, session-bound permissions and action validation.
+
+## Data authority and standalone use
+
+- In a BA-managed RCL session: **Card → BA → RCL → BrewZilla**, never direct BZ writes; RAPT remains the active profile owner. Manual operator commands pass through BA's source and safety guard and then RCL.
+- Without BA: Equipment View and Brewery View remain functional for readings. Automatic is unavailable. Manual controls may be provided **only if** an existing owning provider integration supplies a separately verified/approved control interface and the user explicitly opts in; never pretend BA guards or ABORT apply.
+- No inferred pump flow, actual heater power or physical response from the mere existence of a switch entity; clearly separate readbacks, estimates and missing data.
+
+## Global ABORT
+
+- ABORT is a separately prioritized control in **all three modes**, as well as when mode selection is blocked, pending, failed or the session is absent.
+- With BA available, use `button.brewassistant_abort_brewday` via `button.press`; no duplicate browser emergency algorithm or competing transport.
+- Prioritize ABORT over in-flight automatic and manual commands. BA must lock out later writes as the first emergency step.
+- UI gives outcome categories (`request initiated`, `commands failed or dispatched`, `HA readbacks`, `physical state unverified`). A cloud acknowledgement is never a guarantee of physical stop.
+- If remote ABORT is unavailable due to HA/BA/RCL loss, **show that limitation explicitly and direct the operator to act on the physical machine**. An unavailable remote button is not a physical emergency stop.
+- Rearm is separate, after physical verification, returns to Monitor, never starts/restarts brewing or automatically enables Manual/Automatic.
+
+## Acceptance criteria
+
+1. All three labels available as deliberate selections, with actual backend status rather than client-only state.
+2. Mid-brew transitions in both directions, including race tests with pending auto/manual commands.
+3. Manual actions cannot be silently overwritten by Automatic ticks.
+4. Active RAPT profile never loses its owner simply because control mode changes.
+5. Control gates reject stale/unknown session, RCL loss, abort latch and missing readbacks.
+6. ABORT remains accessible under every UI condition and is never falsely reported as physical stop.
+7. No BA installed: both views render, Automatic explicitly unavailable, no false BA controls.
+8. HA restarts never silently restore command grants; stale states handled safely.
+9. Backend tests, HA smoke and supervised water tests precede beta and migration of legacy UI.
+
+## Implementation dependency
+
+Existing BA code has read-only switching and ABORT, but its `brewzilla_observe_only.async_rearm()` requires a verified START transition; it does not yet support mid-brew `Monitor ↔ Automatic` activation or a separately guarded manual control mode. **Backend contract, state and transitions must be implemented and tested before enabling these UI controls.**
